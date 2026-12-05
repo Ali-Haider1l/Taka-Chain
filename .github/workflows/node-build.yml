@@ -13,10 +13,22 @@ jobs:
   build-takad:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
+      # The repository uses SHA-256 Git objects, which actions/checkout's
+      # Git client currently rejects (client sha1; server sha256). Download
+      # the exact workflow commit through GitHub's archive API instead.
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            --output "${RUNNER_TEMP}/taka-source.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/taka-source.tar.gz" \
+            --strip-components=1 -C "${GITHUB_WORKSPACE}"
+          test -f "${GITHUB_WORKSPACE}/scripts/build-taka-node.sh"
       - uses: actions/setup-go@v6
         with:
           go-version: "1.25.9"
