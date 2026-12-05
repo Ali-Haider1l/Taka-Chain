@@ -35,7 +35,7 @@ patch("x/vm/types/params.go",'DefaultEVMExtendedDenom = "aatom"','DefaultEVMExte
 patch("x/vm/types/params.go",'DefaultEVMDisplayDenom = "atom"','DefaultEVMDisplayDenom = "TAKA"')
 patch("x/vm/types/params.go",'DefaultEVMChainID uint64 = 262144',f'DefaultEVMChainID uint64 = {chain_id}')
 p=root/"evmd/genesis.go"; s=p.read_text(); before=s
-s=s.replace("import (\\n", "import (\\n\\tsdkmath \\"cosmossdk.io/math\\"\\n", 1)
+s=s.replace("import (", 'import (\n\tsdkmath "cosmossdk.io/math"\n', 1)
 s=s.replace('evmGenState.Params.ActiveStaticPrecompiles = evmtypes.AvailableStaticPrecompiles\n',
 '''evmGenState.Params.ActiveStaticPrecompiles = evmtypes.AvailableStaticPrecompiles
 	evmGenState.Params.EvmDenom = "ataka"
@@ -44,7 +44,7 @@ s=s.replace('evmGenState.Params.ActiveStaticPrecompiles = evmtypes.AvailableStat
 s=s.replace('\terc20GenState.TokenPairs = testconstants.ExampleTokenPairs\n\terc20GenState.NativePrecompiles = []string{testconstants.WEVMOSContractMainnet}\n',
             '\terc20GenState.TokenPairs = nil\n\terc20GenState.NativePrecompiles = nil\n')
 s=s.replace('mintGenState.Params.MintDenom = testconstants.ExampleAttoDenom','mintGenState.Params.MintDenom = "ataka"')
-s=s.replace('mintGenState.Params.MintDenom = "ataka"\n', 'mintGenState.Params.MintDenom = "ataka"\n\\tmintGenState.Minter.Inflation = sdkmath.LegacyZeroDec()\n\\tmintGenState.Minter.AnnualProvisions = sdkmath.LegacyZeroDec()\n\\tmintGenState.Params.InflationRateChange = sdkmath.LegacyZeroDec()\n\\tmintGenState.Params.InflationMax = sdkmath.LegacyZeroDec()\n\\tmintGenState.Params.InflationMin = sdkmath.LegacyZeroDec()\n')
+s=s.replace('mintGenState.Params.MintDenom = "ataka"\n', 'mintGenState.Params.MintDenom = "ataka"\n\tmintGenState.Minter.Inflation = sdkmath.LegacyZeroDec()\n\tmintGenState.Minter.AnnualProvisions = sdkmath.LegacyZeroDec()\n\tmintGenState.Params.InflationRateChange = sdkmath.LegacyZeroDec()\n\tmintGenState.Params.InflationMax = sdkmath.LegacyZeroDec()\n\tmintGenState.Params.InflationMin = sdkmath.LegacyZeroDec()\n')
 if s==before: raise SystemExit("No genesis substitutions applied")
 if "testconstants." not in s: s=s.replace('\ttestconstants "github.com/cosmos/evm/testutil/constants"\n','')
 p.write_text(s)
