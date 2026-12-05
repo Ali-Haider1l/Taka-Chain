@@ -12,14 +12,25 @@ jobs:
   go:
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-        with:
-          ref: main
-          fetch-depth: 1
+      # Avoid actions/checkout: this repository uses SHA-256 Git objects,
+      # which the runner's SHA-1 Git client cannot fetch.
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            --output "${RUNNER_TEMP}/taka-source.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/taka-source.tar.gz" \
+            --strip-components=1 -C "${GITHUB_WORKSPACE}"
+          test -f "${GITHUB_WORKSPACE}/go.mod"
       - uses: actions/setup-go@v6
         with:
           go-version-file: go.mod
-          cache: true
+          cache: false
       - name: Format check
         run: test -z "$(gofmt -l $(find . -name '*.go'))"
       - name: Vet
