@@ -1,0 +1,102 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Taka Chain Portal</title>
+<script src="https://cdn.jsdelivr.net/npm/ethers@6.13.5/dist/ethers.umd.min.js"></script>
+<style>
+:root{color-scheme:dark;font-family:Inter,system-ui,sans-serif;background:#0b1020;color:#edf2ff}
+body{margin:0 auto;max-width:980px;padding:24px}header{padding:24px 0}h1{margin:0;color:#8be0c1}
+.card{background:#151d33;border:1px solid #2c3958;border-radius:14px;padding:18px;margin:14px 0}
+label{display:block;color:#aab8d5;font-size:13px;margin:12px 0 5px}
+input{box-sizing:border-box;width:100%;padding:12px;border-radius:8px;border:1px solid #405071;background:#0d1426;color:white}
+button{padding:11px 16px;border:0;border-radius:8px;background:#76d7b5;color:#07150f;font-weight:700;margin:12px 8px 0 0;cursor:pointer}
+button:disabled{opacity:.45;cursor:not-allowed}.muted{color:#9eacc9}.value{font-size:20px;overflow-wrap:anywhere}.grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(220px,1fr));gap:12px}
+#status{white-space:pre-wrap;color:#f4cf8a}.small{font-size:12px}
+</style></head>
+<body>
+<header><div class="muted">INDEPENDENT LAYER 1 · EVM PORTAL</div><h1>Taka Chain</h1><p class="muted">Network explorer and self-custody wallet connection. Never enter a seed phrase here.</p></header>
+<section class="card">
+<h2>Network settings</h2>
+<label for="rpc">EVM JSON-RPC URL</label><input id="rpc" placeholder="https://your-taka-rpc.example">
+<label for="chainId">EVM chain ID (decimal)</label><input id="chainId" inputmode="numeric" placeholder="Publish after chain ID is finalized">
+<label for="explorer">Explorer URL (optional)</label><input id="explorer" placeholder="https://explorer.example">
+<button id="apply">Connect read-only RPC</button><button id="add" disabled>Add network to wallet</button>
+<div id="networkStatus" class="muted small">No network configured.</div>
+</section>
+<section class="grid">
+<div class="card"><div class="muted">LATEST BLOCK</div><div id="height" class="value">—</div></div>
+<div class="card"><div class="muted">CONNECTED ACCOUNT</div><div id="account" class="value">Not connected</div><button id="connect">Connect MetaMask / Rabby</button></div>
+<div class="card"><div class="muted">NATIVE TAKA BALANCE</div><div id="balance" class="value">—</div></div>
+</section>
+<section class="card"><h2>Transaction lookup</h2><label for="txhash">Transaction hash</label><input id="txhash" placeholder="0x…"><button id="lookup">Look up transaction</button><pre id="txresult" class="small"></pre></section>
+<section class="card"><h2>Send native TAKA</h2><p class="muted small">Transactions are signed in your wallet. Verify the network and recipient before confirming.</p>
+<label for="to">Recipient address</label><input id="to" placeholder="0x…">
+<label for="amount">Amount (TAKA)</label><input id="amount" inputmode="decimal" placeholder="0.01">
+<button id="send" disabled>Review and send in wallet</button><pre id="sendresult" class="small"></pre></section>
+<div id="status" role="status"></div>
+<script>
+(() => {
+ const $=id=>document.getElementById(id);
+ let provider=null, signer=null, account=null, chain=null;
+ const status=m=>$("status").textContent=m;
+ const rpcProvider=()=>{if(!provider)throw Error("Connect a read-only RPC first.");return provider;};
+ $("apply").onclick=async()=>{
+  try{
+   const url=$("rpc").value.trim(), id=Number($("chainId").value);
+   if(!/^https?:\/\//i.test(url))throw Error("Enter a valid HTTPS or HTTP RPC URL.");
+   provider=new ethers.JsonRpcProvider(url);
+   const net=await provider.getNetwork();
+   if(Number.isSafeInteger(id)&&id>0&&Number(net.chainId)!==id)throw Error("RPC chain ID does not match the configured chain ID.");
+   chain=Number(net.chainId);
+   $("height").textContent=(await provider.getBlockNumber()).toLocaleString();
+   $("networkStatus").textContent="Connected · chain ID "+chain;
+   $("add").disabled=!(Number.isSafeInteger(id)&&id>0);
+   await refreshBalance();status("Read-only RPC connected.");
+  }catch(e){status(e.message||String(e));}
+ };
+ $("connect").onclick=async()=>{
+  try{
+   if(!window.ethereum)throw Error("MetaMask or Rabby was not detected.");
+   const accounts=await window.ethereum.request({method:"eth_requestAccounts"});
+   account=accounts[0];signer= new ethers.BrowserProvider(window.ethereum).getSigner();
+   $("account").textContent=account;
+   $("send").disabled=false;await refreshBalance();status("Wallet connected. Signing remains in your wallet.");
+  }catch(e){status(e.message||String(e));}
+ };
+ async function refreshBalance(){
+  if(!provider||!account)return;
+  const b=await provider.getBalance(account);
+  $("balance").textContent=ethers.formatEther(b)+" TAKA";
+ }
+ $("add").onclick=async()=>{
+  try{
+   if(!window.ethereum)throw Error("Install MetaMask or Rabby first.");
+   const id=Number($("chainId").value), rpc=$("rpc").value.trim();
+   await window.ethereum.request({method:"wallet_addEthereumChain",params:[{chainId:ethers.toBeHex(id),chainName:"Taka Chain",nativeCurrency:{name:"TAKA",symbol:"TAKA",decimals:18},rpcUrls:[rpc],blockExplorerUrls:$("explorer").value.trim()?[$("explorer").value.trim()]:[]}]});
+   status("Network request sent to wallet.");
+  }catch(e){status(e.message||String(e));}
+ };
+ $("lookup").onclick=async()=>{
+  try{const hash=$("txhash").value.trim();if(!/^0x[0-9a-fA-F]{64}$/.test(hash))throw Error("Enter a valid 32-byte transaction hash.");
+   const p=rpcProvider(),tx=await p.getTransaction(hash),receipt=await p.getTransactionReceipt(hash);
+   $("txresult").textContent=JSON.stringify({transaction:tx?{hash:tx.hash,from:tx.from,to:tx.to,value:ethers.formatEther(tx.value)+" TAKA",nonce:tx.nonce}:null,receipt:receipt?{blockNumber:receipt.blockNumber,status:receipt.status,gasUsed:receipt.gasUsed.toString()}:null},null,2);
+  }catch(e){status(e.message||String(e));}
+ };
+ $("send").onclick=async()=>{
+  try{
+   if(!window.ethereum||!account)throw Error("Connect your wallet first.");
+   const amount=$("amount").value.trim(),to=$("to").value.trim();
+   if(!ethers.isAddress(to))throw Error("Recipient address is invalid.");
+   if(!amount||!Number.isFinite(Number(amount))||Number(amount)<=0)throw Error("Enter an amount greater than zero.");
+   const p=new ethers.BrowserProvider(window.ethereum),s=await p.getSigner();
+   const tx=await s.sendTransaction({to,value:ethers.parseEther(amount)});
+   $("sendresult").textContent="Submitted: "+tx.hash;
+   status("Transaction submitted. Wait for confirmation and verify it in the explorer.");
+   const receipt=await tx.wait();$("sendresult").textContent+="\nConfirmed in block "+receipt.blockNumber;
+   await refreshBalance();
+  }catch(e){status(e.message||String(e));}
+ };
+ if(window.ethereum)window.ethereum.on?.("accountsChanged",async a=>{account=a[0]||null;$("account").textContent=account||"Not connected";await refreshBalance();});
+})();
+</script></body></html>
