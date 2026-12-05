@@ -1,0 +1,10 @@
+/bin/
+/dist/
+/build/
+*.db
+*.key
+*.pem
+.env
+.env.*
+!.env.example
+node_modules/
