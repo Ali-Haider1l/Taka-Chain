@@ -20,9 +20,9 @@ func TestValidateTransition(t *testing.T) {
 	cap := MaxSupplyBaseUnits()
 	one := big.NewInt(1)
 	cases := []struct {
-		name           string
-		current, mint  *big.Int
-		want           error
+		name          string
+		current, mint *big.Int
+		want          error
 	}{
 		{"mint within cap", new(big.Int).Sub(new(big.Int).Set(cap), one), one, nil},
 		{"mint over cap", new(big.Int).Set(cap), one, ErrSupplyCapExceeded},
