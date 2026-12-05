@@ -37,7 +37,7 @@ jobs:
         env:
           # Compile-only development chain ID, not a public network identity.
           TAKA_EVM_CHAIN_ID: "262145"
-        run: ./scripts/build-taka-node.sh
+        run: bash ./scripts/build-taka-node.sh
       - name: Verify binary
         run: ./.work/bin/takad version
       - uses: actions/upload-artifact@v4
