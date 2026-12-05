@@ -32,7 +32,12 @@ jobs:
           go-version-file: go.mod
           cache: false
       - name: Format check
-        run: test -z "$(gofmt -l $(find . -name '*.go'))"
+        run: |
+          files="$(gofmt -l $(find . -name '*.go'))"
+          if [ -n "$files" ]; then
+            printf 'Files need gofmt:\n%s\n' "$files"
+            exit 1
+          fi
       - name: Vet
         run: go vet ./...
       - name: Test
