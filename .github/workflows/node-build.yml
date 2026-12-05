@@ -1,0 +1,33 @@
+name: Taka node build
+on:
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - "scripts/build-taka-node.sh"
+      - ".github/workflows/node-build.yml"
+      - "docs/NODE-BUILD.md"
+permissions:
+  contents: read
+jobs:
+  build-takad:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version: "1.25.9"
+          cache: false
+      - name: Build Taka-specific node
+        env:
+          # Compile-only development chain ID, not a public network identity.
+          TAKA_EVM_CHAIN_ID: "262145"
+        run: ./scripts/build-taka-node.sh
+      - name: Verify binary
+        run: ./.work/bin/takad version
+      - uses: actions/upload-artifact@v4
+        with:
+          name: takad-linux-amd64-development
+          path: .work/bin/takad
+          if-no-files-found: error
+          retention-days: 14
