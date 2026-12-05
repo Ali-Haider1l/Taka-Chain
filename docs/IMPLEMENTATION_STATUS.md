@@ -1,19 +1,32 @@
 # Implementation status
 
-This repository now includes an initial, tested Go package for the TAKA hard-supply invariant and CI checks. It is **not yet a functioning blockchain node**. The supply package is not yet connected to a Cosmos SDK bank/mint keeper or genesis validation, so it must not be treated as consensus enforcement until that integration and its integration tests exist.
+Last reviewed: 2026-12-05
 
 ## Implemented in this repository
 
-- 21,000,000 TAKA maximum expressed in 18-decimal base units.
-- Pure Go validation for mint transitions, including negative, nil, and over-cap inputs.
-- Unit tests and GitHub Actions CI for formatting, vetting, and Go tests.
+- Product direction: independent Layer-1, Cosmos SDK + CometBFT + Cosmos EVM.
+- Fixed supply constants and arithmetic helper: 21,000,000 TAKA, 18 decimals.
+- Unit tests for the standalone supply helper.
+- Go CI workflow.
+- Architecture, tokenomics, validator operations, explorer/wallet and testnet readiness specifications.
+- Pinned upstream reference-build script for Cosmos EVM v0.7.4. The script builds only upstream `evmd`, not Taka Chain.
 
-## Still required for a real Taka devnet
+## Not implemented / not verified
 
-- Create a chain application that integrates a pinned, supported Cosmos SDK / Cosmos EVM / CometBFT release family.
-- Wire supply enforcement into every mint path, genesis import/export, governance action, and upgrade handler; prevent bypass through module accounts or bank sends.
-- Configure a unique EVM chain ID, Cosmos chain ID, native denom and genesis; publish allocations only after they are approved.
-- Build and run multiple validators, test P2P, consensus, restart/recovery, RPC, and wallet transactions.
-- Add explorer/indexer, public testnet faucet, monitoring, validator operations, and independent audits.
+- Taka-specific Cosmos SDK application and node binary.
+- Consensus-level hard-cap enforcement in genesis, bank, mint, staking rewards and upgrades.
+- Taka genesis and unique Cosmos/EVM chain IDs.
+- Production validator configuration and independently operated validator set.
+- Public RPC, REST/gRPC, P2P seeds or WebSocket endpoints.
+- Blockscout deployment/indexing.
+- Wallet network configuration for a live chain.
+- Native staking UI and public testnet faucet.
+- Reproducible full-node build, multi-validator consensus tests, security audit.
 
-Do not use real funds on a development network. Do not advertise a mainnet or token listing before it exists and has passed independent review.
+## Critical distinction
+
+The standalone package `internal/supply` is not consensus enforcement. The upstream Cosmos EVM `evmd` program is an example chain and its default identity/denomination must not be reused as Taka. The project is not a running blockchain and has no live TAKA token or public testnet at this time.
+
+## Next engineering milestone
+
+Integrate a Taka-specific app against a pinned and reviewed Cosmos EVM release, wire the supply cap into every issuance/genesis path, then run a reproducible local multi-validator network before publishing public testnet endpoints.
