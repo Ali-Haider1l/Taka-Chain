@@ -1,0 +1,25 @@
+name: Taka Chain CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  go:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-go@v6
+        with:
+          go-version-file: go.mod
+          cache: true
+      - name: Format check
+        run: test -z "$(gofmt -l $(find . -name '*.go'))"
+      - name: Vet
+        run: go vet ./...
+      - name: Test
+        run: go test -race ./...
