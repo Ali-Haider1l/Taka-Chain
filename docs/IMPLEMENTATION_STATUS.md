@@ -30,3 +30,10 @@ The standalone package `internal/supply` is not consensus enforcement. The upstr
 ## Next engineering milestone
 
 Integrate a Taka-specific app against a pinned and reviewed Cosmos EVM release, wire the supply cap into every issuance/genesis path, then run a reproducible local multi-validator network before publishing public testnet endpoints.
+
+
+## New node engineering path (not yet build-verified)
+
+- Added `scripts/build-taka-node.sh`, pinned to Cosmos EVM v0.7.4, with fail-closed patches for Taka identity, prefix, denomination, EVM chain ID, genesis, zero inflation and an outstanding-supply ceiling check.
+- Added a local single-validator devnet initializer and a GitHub Actions node-build workflow.
+- The node binary has not yet been produced or tested in this environment. The current Actions attempts failed during repository checkout before the Go build step, so there is no verified binary artifact.
