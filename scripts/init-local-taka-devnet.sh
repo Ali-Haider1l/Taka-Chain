@@ -21,13 +21,13 @@ ADDRESS="$(python3 -c 'import json,sys; print(json.load(open(sys.argv[1]))["addr
 
 # Cosmos EVM requires native-denom metadata. The devnet also uses zero
 # inflation and CometBFT's app-side mempool, which is required by this
-# Cosmos EVM version.
-python3 - "$HOME_DIR/config/genesis.json" "$HOME_DIR/config/config.toml" <<'PY'
+# Cosmos EVM version. JSON-RPC is enabled on loopback for smoke testing.
+python3 - "$HOME_DIR/config/genesis.json" "$HOME_DIR/config/config.toml" "$HOME_DIR/config/app.toml" <<'PY'
 import json
 import re
 import sys
 
-genesis_path, comet_config_path = sys.argv[1:]
+genesis_path, comet_config_path, app_config_path = sys.argv[1:]
 with open(genesis_path) as f:
     genesis = json.load(f)
 
@@ -61,6 +61,20 @@ if count != 1:
     raise SystemExit("Could not set CometBFT mempool.type=app")
 with open(comet_config_path, "w") as f:
     f.write(config)
+
+with open(app_config_path) as f:
+    app_config = f.read()
+start = app_config.index("[json-rpc]")
+end = app_config.find("\n[", start + 1)
+if end < 0:
+    end = len(app_config)
+section = app_config[start:end]
+section, count = re.subn(r'(?m)^enable = false$', 'enable = true', section, count=1)
+if count != 1:
+    raise SystemExit("Could not enable local EVM JSON-RPC")
+app_config = app_config[:start] + section + app_config[end:]
+with open(app_config_path, "w") as f:
+    f.write(app_config)
 PY
 
 "$BIN" genesis add-genesis-account "$ADDRESS" 1000000000000000000000000ataka --home "$HOME_DIR"
