@@ -1,10 +1,17 @@
 name: Taka node build
 on:
   workflow_dispatch:
+  pull_request:
+    paths:
+      - "scripts/build-taka-node.sh"
+      - "scripts/init-local-taka-devnet.sh"
+      - ".github/workflows/node-build.yml"
+      - "docs/NODE-BUILD.md"
   push:
     branches: [main]
     paths:
       - "scripts/build-taka-node.sh"
+      - "scripts/init-local-taka-devnet.sh"
       - ".github/workflows/node-build.yml"
       - "docs/NODE-BUILD.md"
 permissions:
@@ -15,7 +22,7 @@ jobs:
     steps:
       # The repository uses SHA-256 Git objects, which actions/checkout's
       # Git client currently rejects (client sha1; server sha256). Download
-      # the exact workflow commit through GitHub's archive API instead.
+      # the exact workflow commit through the archive API instead.
       - name: Download source archive
         env:
           GH_TOKEN: ${{ github.token }}
@@ -40,6 +47,46 @@ jobs:
         run: bash ./scripts/build-taka-node.sh
       - name: Verify binary
         run: ./.work/bin/takad version
+      - name: Initialize local Taka devnet
+        env:
+          TAKA_HOME: ${{ runner.temp }}/taka-devnet
+        run: bash ./scripts/init-local-taka-devnet.sh
+      - name: Smoke-test CometBFT and EVM JSON-RPC
+        env:
+          TAKA_HOME: ${{ runner.temp }}/taka-devnet
+        run: |
+          set -euo pipefail
+          LOG="${RUNNER_TEMP}/taka-node.log"
+          nohup ./.work/bin/takad start --chain-id taka-local-1 --home "$TAKA_HOME" >"$LOG" 2>&1 &
+          NODE_PID=$!
+          cleanup() { kill "$NODE_PID" 2>/dev/null || true; }
+          trap cleanup EXIT
+          python3 - <<'PY'
+          import json, time, urllib.request
+          def rpc(url, payload):
+              req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type":"application/json"})
+              with urllib.request.urlopen(req, timeout=3) as response:
+                  return json.load(response)
+          status = None
+          for _ in range(60):
+              try:
+                  status = rpc("http://127.0.0.1:26657/status", {"jsonrpc":"2.0","method":"status","params":[],"id":1})["result"]
+                  if int(status["sync_info"]["latest_block_height"]) >= 1:
+                      break
+              except Exception:
+                  time.sleep(1)
+          if not status or int(status["sync_info"]["latest_block_height"]) < 1:
+              raise SystemExit("CometBFT did not commit its first block")
+          if status["node_info"]["network"] != "taka-local-1":
+              raise SystemExit("Unexpected Cosmos chain ID")
+          evm = rpc("http://127.0.0.1:8545", {"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":2})
+          if evm.get("result") != "0x40001":
+              raise SystemExit(f"Unexpected EVM chain ID: {evm}")
+          print("CometBFT height:", status["sync_info"]["latest_block_height"])
+          print("Cosmos chain ID:", status["node_info"]["network"])
+          print("EVM chain ID:", evm["result"])
+          PY
+          ./.work/bin/takad query bank total --node tcp://127.0.0.1:26657 --home "$TAKA_HOME" --output json
       - uses: actions/upload-artifact@v4
         with:
           name: takad-linux-amd64-development
