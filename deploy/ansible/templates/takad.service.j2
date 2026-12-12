@@ -1,0 +1,27 @@
+[Unit]
+Description=TAKA Chain validator node
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+User=taka
+Group=taka
+ExecStart=/usr/local/bin/takad start --home /var/lib/taka --chain-id {{ taka_chain_id }}
+Restart=on-failure
+RestartSec=5
+LimitNOFILE=65535
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ProtectHome=true
+ReadWritePaths=/var/lib/taka
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectControlGroups=true
+LockPersonality=true
+RestrictSUIDSGID=true
+UMask=0077
+
+[Install]
+WantedBy=multi-user.target
