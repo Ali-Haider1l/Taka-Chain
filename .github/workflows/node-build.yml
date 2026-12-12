@@ -63,14 +63,15 @@ jobs:
           trap cleanup EXIT
           python3 - <<'PY'
           import json, time, urllib.request
-          def rpc(url, payload):
+          def post_rpc(url, payload):
               req = urllib.request.Request(url, data=json.dumps(payload).encode(), headers={"Content-Type":"application/json"})
               with urllib.request.urlopen(req, timeout=3) as response:
                   return json.load(response)
           status = None
           for _ in range(60):
               try:
-                  status = rpc("http://127.0.0.1:26657/status", {"jsonrpc":"2.0","method":"status","params":[],"id":1})["result"]
+                  with urllib.request.urlopen("http://127.0.0.1:26657/status", timeout=3) as response:
+                      status = json.load(response)["result"]
                   if int(status["sync_info"]["latest_block_height"]) >= 1:
                       break
               except Exception:
@@ -79,7 +80,7 @@ jobs:
               raise SystemExit("CometBFT did not commit its first block")
           if status["node_info"]["network"] != "taka-local-1":
               raise SystemExit("Unexpected Cosmos chain ID")
-          evm = rpc("http://127.0.0.1:8545", {"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":2})
+          evm = post_rpc("http://127.0.0.1:8545", {"jsonrpc":"2.0","method":"eth_chainId","params":[],"id":2})
           if evm.get("result") != "0x40001":
               raise SystemExit(f"Unexpected EVM chain ID: {evm}")
           print("CometBFT height:", status["sync_info"]["latest_block_height"])
