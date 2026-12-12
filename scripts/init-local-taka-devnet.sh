@@ -52,7 +52,7 @@ for field in ("inflation_rate_change", "inflation_max", "inflation_min"):
 
 with open(genesis_path, "w") as f:
     json.dump(genesis, f, indent=2)
-    f.write("\\n")
+    f.write("\n")
 
 with open(comet_config_path) as f:
     config = f.read()
