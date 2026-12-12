@@ -8,3 +8,8 @@
 .env.*
 !.env.example
 node_modules/
+
+# Local node data, private validator bundles and real deployment inventory
+.work/
+deploy/ansible/inventory.yml
+deploy/secrets/

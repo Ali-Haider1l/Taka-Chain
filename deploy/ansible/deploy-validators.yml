@@ -1,0 +1,195 @@
+---
+- name: Validate the four-validator deployment inventory
+  hosts: localhost
+  connection: local
+  gather_facts: false
+  vars:
+    validator_hosts: "{{ groups['validators'] | default([]) }}"
+  tasks:
+    - name: Require exactly four independently addressed validators
+      ansible.builtin.assert:
+        that:
+          - validator_hosts | length == 4
+          - (validator_hosts | map('extract', hostvars, 'ansible_host') | list | unique | length) == 4
+        fail_msg: "Inventory must contain exactly four validators with four distinct public IPs."
+
+    - name: Require final chain ID and unique node IDs
+      ansible.builtin.assert:
+        that:
+          - taka_chain_id is defined
+          - taka_chain_id | length > 3
+          - "'REPLACE_' not in taka_chain_id"
+          - (validator_hosts | map('extract', hostvars, 'node_id') | list | unique | length) == 4
+          - (validator_hosts | map('extract', hostvars, 'node_id') | select('search', 'REPLACE_') | list | length) == 0
+        fail_msg: "Set the final chain ID and four unique CometBFT node IDs in your private inventory."
+
+- name: Install and run TAKA validators
+  hosts: validators
+  become: true
+  gather_facts: true
+  serial: 1
+  vars:
+    taka_service_user: taka
+    taka_home: /var/lib/taka
+    taka_binary_path: "{{ playbook_dir }}/../../.work/bin/takad"
+    taka_bundle_required:
+      - config/genesis.json
+      - config/config.toml
+      - config/app.toml
+      - config/priv_validator_key.json
+      - config/node_key.json
+      - data/priv_validator_state.json
+  pre_tasks:
+    - name: Require supported operating system
+      ansible.builtin.assert:
+        that:
+          - ansible_distribution == "Ubuntu"
+          - ansible_distribution_version is version('24.04', '>=')
+        fail_msg: "Validator hosts must run Ubuntu 24.04 or newer."
+
+    - name: Require a built TAKA node binary
+      ansible.builtin.stat:
+        path: "{{ taka_binary_path }}"
+      delegate_to: localhost
+      become: false
+      register: taka_binary_stat
+
+    - name: Validate local binary
+      ansible.builtin.assert:
+        that:
+          - taka_binary_stat.stat.exists
+          - taka_binary_stat.stat.isreg
+        fail_msg: "Build .work/bin/takad from the pinned TAKA node source before deployment."
+
+    - name: Require per-validator offline-generated bundle
+      ansible.builtin.stat:
+        path: "{{ node_bundle }}/{{ item }}"
+      loop: "{{ taka_bundle_required }}"
+      delegate_to: localhost
+      become: false
+      register: taka_bundle_stats
+
+    - name: Validate all bundle files exist
+      ansible.builtin.assert:
+        that:
+          - item.stat.exists
+          - item.stat.isreg
+        fail_msg: "Missing a required file in {{ node_bundle }}. Do not generate or share validator keys on the playbook host."
+      loop: "{{ taka_bundle_stats.results }}"
+
+  tasks:
+    - name: Install required operating-system packages
+      ansible.builtin.apt:
+        name:
+          - ca-certificates
+          - curl
+          - ufw
+        state: present
+        update_cache: true
+        cache_valid_time: 3600
+
+    - name: Create unprivileged TAKA service account
+      ansible.builtin.user:
+        name: "{{ taka_service_user }}"
+        system: true
+        home: "{{ taka_home }}"
+        create_home: true
+        shell: /usr/sbin/nologin
+        password_lock: true
+
+    - name: Install pinned node executable
+      ansible.builtin.copy:
+        src: "{{ taka_binary_path }}"
+        dest: /usr/local/bin/takad
+        owner: root
+        group: root
+        mode: "0755"
+
+    - name: Create private node home
+      ansible.builtin.file:
+        path: "{{ taka_home }}"
+        state: directory
+        owner: "{{ taka_service_user }}"
+        group: "{{ taka_service_user }}"
+        mode: "0700"
+
+    - name: Install this validator's own genesis, configuration and key bundle
+      ansible.builtin.copy:
+        src: "{{ node_bundle }}/"
+        dest: "{{ taka_home }}/"
+        owner: "{{ taka_service_user }}"
+        group: "{{ taka_service_user }}"
+        directory_mode: "0700"
+        mode: "0600"
+
+    - name: Ensure private validator key is readable only by the service account
+      ansible.builtin.file:
+        path: "{{ taka_home }}/config/priv_validator_key.json"
+        owner: "{{ taka_service_user }}"
+        group: "{{ taka_service_user }}"
+        mode: "0600"
+
+    - name: Ensure P2P node key is readable only by the service account
+      ansible.builtin.file:
+        path: "{{ taka_home }}/config/node_key.json"
+        owner: "{{ taka_service_user }}"
+        group: "{{ taka_service_user }}"
+        mode: "0600"
+
+    - name: Verify CometBFT RPC is not configured on a public wildcard address
+      ansible.builtin.command:
+        argv:
+          - /usr/bin/grep
+          - -E
+          - 'laddr[[:space:]]*=[[:space:]]*"tcp://(0\.0\.0\.0|\[::\]):26657"'
+          - "{{ taka_home }}/config/config.toml"
+      register: taka_public_rpc_check
+      changed_when: false
+      failed_when: taka_public_rpc_check.rc == 0
+
+    - name: Install systemd service
+      ansible.builtin.template:
+        src: templates/takad.service.j2
+        dest: /etc/systemd/system/takad.service
+        owner: root
+        group: root
+        mode: "0644"
+      notify: Restart takad
+
+    - name: Configure host firewall only when explicitly enabled
+      when: taka_manage_ufw | bool
+      block:
+        - name: Allow SSH before enabling firewall
+          community.general.ufw:
+            rule: allow
+            port: "{{ taka_ssh_port | string }}"
+            proto: tcp
+
+        - name: Allow CometBFT peer traffic
+          community.general.ufw:
+            rule: allow
+            port: "{{ taka_p2p_port | string }}"
+            proto: tcp
+
+        - name: Deny unsolicited inbound traffic
+          community.general.ufw:
+            direction: incoming
+            policy: deny
+
+        - name: Enable UFW
+          community.general.ufw:
+            state: enabled
+
+    - name: Enable and start validator service
+      ansible.builtin.systemd:
+        name: takad
+        enabled: true
+        state: started
+        daemon_reload: true
+
+  handlers:
+    - name: Restart takad
+      ansible.builtin.systemd:
+        name: takad
+        state: restarted
+        daemon_reload: true
