@@ -1,0 +1,36 @@
+name: Deployment configuration validation
+on:
+  pull_request:
+    paths:
+      - "deploy/ansible/**"
+      - "docs/FOUR-VPS-DEPLOYMENT.md"
+      - ".github/workflows/deployment-config.yml"
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  ansible-syntax:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download source archive
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          curl --fail --silent --show-error --location \
+            -H "Accept: application/vnd.github+json" \
+            -H "Authorization: Bearer ${GH_TOKEN}" \
+            "${GITHUB_API_URL}/repos/${GITHUB_REPOSITORY}/tarball/${GITHUB_SHA}" \
+            --output "${RUNNER_TEMP}/taka-source.tar.gz"
+          tar -xzf "${RUNNER_TEMP}/taka-source.tar.gz" \
+            --strip-components=1 -C "${GITHUB_WORKSPACE}"
+      - name: Install Ansible
+        run: |
+          python3 -m pip install --user ansible-core
+          echo "$(python3 -m site --user-base)/bin" >> "$GITHUB_PATH"
+      - name: Install required Ansible collection
+        run: ansible-galaxy collection install -r deploy/ansible/requirements.yml
+      - name: Check playbook syntax
+        run: |
+          ansible-playbook -i deploy/ansible/inventory.example.yml \
+            deploy/ansible/deploy-validators.yml --syntax-check
