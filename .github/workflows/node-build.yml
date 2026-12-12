@@ -5,6 +5,7 @@ on:
     paths:
       - "scripts/build-taka-node.sh"
       - "scripts/init-local-taka-devnet.sh"
+      - "scripts/local-four-validator-testnet.sh"
       - ".github/workflows/node-build.yml"
       - "docs/NODE-BUILD.md"
   push:
@@ -88,6 +89,14 @@ jobs:
           print("EVM chain ID:", evm["result"])
           PY
           ./.work/bin/takad query bank total --node tcp://127.0.0.1:26657 --home "$TAKA_HOME" --output json
+      - name: Smoke-test four independent validators
+        env:
+          TAKA_TESTNET_HOME: ${{ runner.temp }}/taka-four-validator
+        run: |
+          set -euo pipefail
+          bash ./scripts/local-four-validator-testnet.sh up
+          bash ./scripts/local-four-validator-testnet.sh status
+          bash ./scripts/local-four-validator-testnet.sh stop
       - uses: actions/upload-artifact@v4
         with:
           name: takad-linux-amd64-development
